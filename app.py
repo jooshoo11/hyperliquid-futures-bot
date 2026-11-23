@@ -67,6 +67,8 @@ hysteresis = FuturesSignalHysteresis(entry_z=0.45, hysteresis_band=0.12)
 
 # Shared live state
 live_matrix: Dict[str, Dict[str, Any]] = {}
+universe_meta: Dict[str, Dict[str, Any]] = {}
+top_movers: List[Dict[str, Any]] = []
 chart_history: Dict[str, deque] = {c: deque(maxlen=360) for c in ACTIVE_COINS}
 spot_tick_history: Dict[str, deque] = {c: deque(maxlen=60) for c in ACTIVE_COINS}
 perp_basis_ema: Dict[str, float] = {}
@@ -74,6 +76,25 @@ brain_logs: deque = deque(maxlen=60)
 
 ws_clients: Set[WebSocket] = set()
 _shared_http_client: Optional[httpx.AsyncClient] = None
+
+
+def infer_tick_size(price: float) -> float:
+    """Infer Hyperliquid 5-sig-fig price tick size."""
+    if price <= 0:
+        return 0.01
+    if price >= 10000:
+        return 1.0
+    if price >= 1000:
+        return 0.1
+    if price >= 100:
+        return 0.01
+    if price >= 10:
+        return 0.001
+    if price >= 1:
+        return 0.0001
+    if price >= 0.1:
+        return 0.00001
+    return 0.000001
 
 
 def _log_event(msg: str, coin: str = "SYS", kind: str = "INFO"):
@@ -105,6 +126,7 @@ def assemble_state_payload() -> Dict[str, Any]:
         "kill_switch": kill_switch.get_status(),
         "portfolio": stats,
         "matrix": live_matrix,
+        "top_movers": top_movers,
         "active_brackets": bracket_manager.get_active_tickets(),
         "bracket_history": bracket_manager.get_history_tickets(limit=15),
         "recent_trades": db.get_recent_trades(limit=20),
@@ -112,29 +134,92 @@ def assemble_state_payload() -> Dict[str, Any]:
     }
 
 
+async def meta_refresh_loop():
+    """Fetch all Hyperliquid perp metadata + UTC midnight prevDayPx + 24h volume every 15s."""
+    global _shared_http_client
+    hl_info_url = ("https://api.hyperliquid.xyz/info" if HL_MAINNET else "https://api.hyperliquid-testnet.xyz/info")
+    while True:
+        try:
+            client = _shared_http_client
+            if client is not None:
+                r = await client.post(hl_info_url, json={"type": "metaAndAssetCtxs"}, timeout=5.0)
+                if r.status_code == 200:
+                    data = r.json()
+                    meta_list, ctx_list = data[0]["universe"], data[1]
+                    for m, c in zip(meta_list, ctx_list):
+                        if m.get("isDelisted"):
+                            continue
+                        name = m["name"]
+                        mid = float(c.get("midPx") or c.get("markPx") or 0.0)
+                        prev = float(c.get("prevDayPx") or 0.0)
+                        vol = float(c.get("dayNtlVlm") or 0.0)
+                        funding = float(c.get("funding") or 0.0)
+                        oi = float(c.get("openInterest") or 0.0) * mid
+                        universe_meta[name] = {
+                            "symbol": name,
+                            "sz_decimals": int(m.get("szDecimals", 2)),
+                            "max_leverage": int(m.get("maxLeverage", 5)),
+                            "prev_day_px": prev,
+                            "rest_mid": mid,
+                            "day_vol_usd": vol,
+                            "funding_hr": funding,
+                            "oi_usd": oi,
+                        }
+        except Exception as e:
+            logger.debug(f"[MetaRefresh] Error: {e}")
+        await asyncio.sleep(15.0)
+
+
 async def futures_alpha_loop():
-    _log_event("Started Hyperliquid Perp Alpha & Bracket Watcher loop.", kind="SYSTEM")
+    _log_event("Started Hyperliquid Perp Alpha, Top-20 Mover Scanner & Bracket Watcher.", kind="SYSTEM")
     while True:
         try:
             now = time.time()
-            for coin, cfg in COIN_CONFIGS.items():
-                hl_mid = hl_ws.get_spot(coin) or 0.0
-                cf_spot = spot_feed.get_cf_spot(coin, max_age=5.0) or 0.0
 
+            # 1. Rank Top 20 moving coins since UTC midnight (prevDayPx) with >= $500k 24h vol
+            movers_scored = []
+            for sym, um in list(universe_meta.items()):
+                vol = um.get("day_vol_usd", 0.0)
+                prev = um.get("prev_day_px", 0.0)
+                live_px = hl_ws.get_spot(sym) or um.get("rest_mid", 0.0)
+                if live_px > 0 and prev > 0 and vol >= 500_000.0:
+                    chg_pct = ((live_px - prev) / prev) * 100.0
+                    movers_scored.append((abs(chg_pct), chg_pct, sym, live_px, prev, vol, um))
+            movers_scored.sort(reverse=True)
+            top20 = movers_scored[:20]
+
+            new_top_movers: List[Dict[str, Any]] = []
+            active_symbols: Set[str] = set(ACTIVE_COINS)
+            for t in bracket_manager.active_tickets.values():
+                active_symbols.add(t.symbol)
+            for _, _, sym, _, _, _, _ in top20:
+                active_symbols.add(sym)
+
+            # 2. Update matrix & 5m rolling chart history for BTC, ETH, active positions & Top 20
+            for coin in active_symbols:
+                cfg = COIN_CONFIGS.get(coin, {})
+                um = universe_meta.get(coin, {})
+                hl_mid = hl_ws.get_spot(coin) or um.get("rest_mid", 0.0) or 0.0
+                cf_spot = spot_feed.get_cf_spot(coin, max_age=5.0) if coin in COIN_CONFIGS else 0.0
                 if hl_mid <= 0 and cf_spot > 0:
                     hl_mid = cf_spot
                 if hl_mid <= 0:
                     continue
 
+                if coin not in spot_tick_history:
+                    spot_tick_history[coin] = deque(maxlen=60)
+                if coin not in chart_history:
+                    chart_history[coin] = deque(maxlen=360)
+
                 spot_tick_history[coin].append((now, hl_mid))
-                base_vol = float(cfg.get("vol_15m_dollar", 200.0))
+                base_vol = float(cfg.get("vol_15m_dollar") or max(1e-6, hl_mid * 0.004))
                 eff_vol_15m, realized_15m = compute_microstructure_clean_vol(
                     tick_history=list(spot_tick_history[coin]),
                     base_vol=base_vol,
                     bucket_seconds=3.0,
                 )
 
-                # Perp-vs-Spot Basis & Impulse
+                # Perp-vs-Spot Basis & Impulse (when spot composite available)
                 basis_dollar = (hl_mid - cf_spot) if cf_spot > 0 else 0.0
                 basis_bps = ((basis_dollar / cf_spot) * 10000.0) if cf_spot > 0 else 0.0
                 if cf_spot > 0:
@@ -146,21 +231,20 @@ async def futures_alpha_loop():
                 else:
                     basis_imp_bps = 0.0
 
-                # HL L2 OFI + US Spot Alpha
                 max_age_ms = float(cfg.get("max_feed_age_ms", 3000.0))
                 is_hl_fresh = hl_ws.is_fresh(coin, max_age_ms=max_age_ms) and hl_ws.get_age_ms(coin) <= max_age_ms
-                ofi_z = hl_ws.get_ofi_z(coin) if is_hl_fresh else 0.0
-                spot_tfi = spot_feed.get_spot_tfi(coin, window_s=30.0)
-                book_imb = spot_feed.get_book_imbalance(coin)
+                ofi_z = hl_ws.get_ofi_z(coin) if (is_hl_fresh and coin in COIN_CONFIGS) else 0.0
+                spot_tfi = spot_feed.get_spot_tfi(coin, window_s=30.0) if coin in COIN_CONFIGS else 0.0
+                book_imb = spot_feed.get_book_imbalance(coin) if coin in COIN_CONFIGS else 0.0
 
-                # 15s vs 180s momentum Z
+                # 15s vs 180s momentum Z (works for ALL Top 20 movers!)
                 momentum_z = 0.0
                 ch_pts = list(chart_history[coin])
-                if len(ch_pts) >= 10:
+                if len(ch_pts) >= 6:
                     p_short = [pt[1] for pt in ch_pts if pt[0] >= (now - 15.0) and pt[1] > 0]
                     p_long = [pt[1] for pt in ch_pts if pt[0] >= (now - 180.0) and pt[1] > 0]
                     if p_short and p_long:
-                        vol_3m = max(1e-6, eff_vol_15m * math.sqrt(180.0 / 900.0))
+                        vol_3m = max(1e-9, eff_vol_15m * math.sqrt(180.0 / 900.0))
                         momentum_z = max(-1.5, min(1.5, (sum(p_short) / len(p_short) - sum(p_long) / len(p_long)) / vol_3m))
 
                 alpha_z = compute_futures_alpha_z(
@@ -174,7 +258,6 @@ async def futures_alpha_loop():
                 )
                 signal = hysteresis.update(coin, alpha_z)
 
-                # Evaluate active brackets (Auto TP / SL OCO)
                 events = bracket_manager.on_tick(coin, mid_price=hl_mid, current_time=now)
                 for ev in events:
                     _log_event(
@@ -183,17 +266,26 @@ async def futures_alpha_loop():
                         kind=ev["status"],
                     )
 
-                # Best L2 bid/ask from Hyperliquid book
                 book_pair = hl_ws.prev_books.get(coin)
                 best_bid = float(book_pair[0][0][0]) if book_pair and book_pair[0] else hl_mid
                 best_ask = float(book_pair[1][0][0]) if book_pair and book_pair[1] else hl_mid
 
+                prev_day_px = um.get("prev_day_px", 0.0)
+                chg_24h = ((hl_mid - prev_day_px) / prev_day_px * 100.0) if prev_day_px > 0 else 0.0
+
                 live_matrix[coin] = {
                     "symbol": coin,
-                    "hl_mid": round(hl_mid, 2),
-                    "hl_bid": round(best_bid, 2),
-                    "hl_ask": round(best_ask, 2),
-                    "cf_spot": round(cf_spot, 2),
+                    "hl_mid": hl_mid,
+                    "hl_bid": best_bid,
+                    "hl_ask": best_ask,
+                    "cf_spot": round(cf_spot, 2) if cf_spot > 0 else 0.0,
+                    "prev_day_px": prev_day_px,
+                    "chg_24h_pct": round(chg_24h, 2),
+                    "day_vol_usd": um.get("day_vol_usd", 0.0),
+                    "funding_hr": um.get("funding_hr", 0.0),
+                    "max_leverage": um.get("max_leverage", cfg.get("max_leverage", 5)),
+                    "sz_decimals": um.get("sz_decimals", cfg.get("sz_decimals", 2)),
+                    "tick_size": cfg.get("tick_size") or infer_tick_size(hl_mid),
                     "basis_dollar": round(basis_dollar, 2),
                     "basis_bps": round(basis_bps, 2),
                     "basis_imp_bps": round(basis_imp_bps, 2),
@@ -203,15 +295,33 @@ async def futures_alpha_loop():
                     "momentum_z": round(momentum_z, 3),
                     "alpha_z": round(alpha_z, 3),
                     "signal": signal,
-                    "eff_vol_15m": round(eff_vol_15m, 2),
-                    "realized_15m": round(realized_15m, 2),
+                    "eff_vol_15m": round(eff_vol_15m, 6 if hl_mid < 1 else 2),
+                    "realized_15m": round(realized_15m, 6 if hl_mid < 1 else 2),
                     "is_hl_fresh": is_hl_fresh,
                     "ts": round(now, 2),
                 }
 
                 last_pt = chart_history[coin][-1] if chart_history[coin] else None
                 if not last_pt or (now - last_pt[0]) >= 0.8:
-                    chart_history[coin].append([round(now, 2), round(hl_mid, 2), round(cf_spot, 2)])
+                    chart_history[coin].append([round(now, 2), hl_mid, round(cf_spot, 2) if cf_spot > 0 else 0.0])
+
+            # 3. Build Top 20 Movers list
+            for rank, (_, chg_pct, sym, live_px, prev, vol, um) in enumerate(top20, 1):
+                m_entry = live_matrix.get(sym, {})
+                new_top_movers.append({
+                    "rank": rank,
+                    "symbol": sym,
+                    "hl_mid": live_px,
+                    "prev_day_px": prev,
+                    "chg_24h_pct": round(chg_pct, 2),
+                    "day_vol_usd": round(vol, 0),
+                    "funding_hr_pct": round(um.get("funding_hr", 0.0) * 100.0, 4),
+                    "max_leverage": um.get("max_leverage", 5),
+                    "alpha_z": m_entry.get("alpha_z", 0.0),
+                    "signal": m_entry.get("signal", "FLAT"),
+                    "momentum_z": m_entry.get("momentum_z", 0.0),
+                })
+            top_movers[:] = new_top_movers
         except Exception as e:
             logger.warning(f"[AlphaLoop] Error: {e}")
         await asyncio.sleep(0.5)
@@ -246,11 +356,13 @@ async def lifespan(app: FastAPI):
     _shared_http_client = httpx.AsyncClient(timeout=5.0)
     t_hl = asyncio.create_task(hl_ws.connect_and_listen())
     await spot_feed.start()
+    t_meta = asyncio.create_task(meta_refresh_loop())
     t1 = asyncio.create_task(futures_alpha_loop())
     t2 = asyncio.create_task(ws_broadcast_loop())
     yield
     t1.cancel()
     t2.cancel()
+    t_meta.cancel()
     t_hl.cancel()
     await spot_feed.stop()
     hl_ws.stop()
@@ -279,14 +391,22 @@ async def post_trade_bracket(request):
         return JSONResponse({"status": "error", "message": "Kill switch is TRIPPED"}, status_code=403)
     try:
         body = await request.json()
-        symbol = str(body.get("symbol", "BTC")).upper()
-        if symbol not in COIN_CONFIGS:
+        raw_sym = str(body.get("symbol", "BTC"))
+        # Preserve exact casing if in universe_meta (e.g. kBONK), else uppercase
+        symbol = raw_sym if raw_sym in universe_meta or raw_sym in live_matrix else raw_sym.upper()
+        if symbol not in COIN_CONFIGS and symbol not in universe_meta and symbol not in live_matrix:
             return JSONResponse({"status": "error", "message": f"Unsupported symbol {symbol}"}, status_code=400)
-        cfg = COIN_CONFIGS[symbol]
+        cfg = COIN_CONFIGS.get(symbol, {})
+        um = universe_meta.get(symbol, {})
         m = live_matrix.get(symbol, {})
-        entry_price = float(body.get("entry_price") or m.get("hl_mid") or 0.0)
+        entry_price = float(body.get("entry_price") or m.get("hl_mid") or um.get("rest_mid") or 0.0)
         if entry_price <= 0:
             return JSONResponse({"status": "error", "message": "No live price available yet"}, status_code=400)
+
+        max_lev = int(um.get("max_leverage") or cfg.get("max_leverage") or 5)
+        req_lev = max(1, min(max_lev, int(body.get("leverage", cfg.get("default_leverage", min(3, max_lev))))))
+        tick_sz = float(cfg.get("tick_size") or m.get("tick_size") or infer_tick_size(entry_price))
+        sz_dec = int(um.get("sz_decimals") if "sz_decimals" in um else cfg.get("sz_decimals", 2))
 
         ticket = calculate_futures_bracket_ticket(
             symbol=symbol,
@@ -294,11 +414,11 @@ async def post_trade_bracket(request):
             entry_price=entry_price,
             notional_usd=body.get("notional_usd"),
             size=body.get("size"),
-            leverage=int(body.get("leverage", cfg["default_leverage"])),
-            tick_size=float(cfg["tick_size"]),
-            sz_decimals=int(cfg["sz_decimals"]),
-            tp_pct=float(body.get("tp_pct", cfg["default_tp_pct"])),
-            sl_pct=float(body.get("sl_pct", cfg["default_sl_pct"])),
+            leverage=req_lev,
+            tick_size=tick_sz,
+            sz_decimals=sz_dec,
+            tp_pct=float(body.get("tp_pct", cfg.get("default_tp_pct", 0.60))),
+            sl_pct=float(body.get("sl_pct", cfg.get("default_sl_pct", 0.40))),
             tp_price=body.get("tp_price"),
             sl_price=body.get("sl_price"),
             dry_run=bool(body.get("dry_run", DRY_RUN)),

@@ -38,8 +38,7 @@ class HyperliquidWSFeed:
 
     def get_age_ms(self, coin: str) -> float:
         """Return age of latest Hyperliquid update in milliseconds."""
-        c = coin.upper()
-        ts = self.last_update_ts.get(c, 0.0)
+        ts = self.last_update_ts.get(coin) or self.last_update_ts.get(coin.upper(), 0.0)
         if ts <= 0:
             return float("inf")
         return (time.time() - ts) * 1000.0
@@ -47,11 +46,12 @@ class HyperliquidWSFeed:
     def is_fresh(self, coin: str, max_age: float = 3.0, max_age_ms: Optional[float] = None) -> bool:
         if max_age_ms is not None:
             max_age = max_age_ms / 1000.0
-        ts = self.last_update_ts.get(coin.upper(), 0.0)
-        return (time.time() - ts) <= max_age and self.mids.get(coin.upper(), 0.0) > 0.0
+        ts = self.last_update_ts.get(coin) or self.last_update_ts.get(coin.upper(), 0.0)
+        px = self.mids.get(coin) or self.mids.get(coin.upper(), 0.0)
+        return (time.time() - ts) <= max_age and px > 0.0
 
     def get_spot(self, coin: str) -> float:
-        return self.mids.get(coin.upper(), 0.0)
+        return self.mids.get(coin) or self.mids.get(coin.upper(), 0.0)
 
     def get_ofi_z(self, coin: str) -> float:
         return self.ofi_latest_z.get(coin.upper(), 0.0)
@@ -69,12 +69,12 @@ class HyperliquidWSFeed:
 
         if channel == "allMids" and isinstance(data, dict):
             mids = data.get("mids", {})
-            for coin in self.coins:
-                val = mids.get(coin)
-                if val is not None:
+            for coin_sym, val in mids.items():
+                if val is not None and not str(coin_sym).startswith("@"):
                     try:
-                        self.mids[coin] = float(val)
-                        self.last_update_ts[coin] = now
+                        c_up = str(coin_sym)
+                        self.mids[c_up] = float(val)
+                        self.last_update_ts[c_up] = now
                     except (TypeError, ValueError):
                         pass
 

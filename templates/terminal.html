@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hyperliquid Perp Terminal • BTC & ETH</title>
+    <title>Hyperliquid Top-20 Movers & Multi-Chart Terminal</title>
     <style>
         :root {
             --bg-base: #0b0f19;
@@ -44,7 +44,7 @@
             border: 1px solid var(--border);
             border-radius: 8px;
             padding: 10px 16px;
-            margin-bottom: 14px;
+            margin-bottom: 12px;
             flex-wrap: wrap;
             gap: 12px;
         }
@@ -52,9 +52,9 @@
         .header-title h1 { font-size: 16px; font-weight: 700; color: #fff; }
         .badge {
             font-family: var(--mono-font);
-            font-size: 11px;
+            font-size: 10px;
             font-weight: 700;
-            padding: 3px 8px;
+            padding: 3px 7px;
             border-radius: 4px;
             text-transform: uppercase;
         }
@@ -67,125 +67,88 @@
         .header-stats { display: flex; gap: 20px; align-items: center; }
         .stat-item { display: flex; flex-direction: column; }
         .stat-item .label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; }
-        .stat-item .val { font-family: var(--mono-font); font-size: 15px; font-weight: 700; }
+        .stat-item .val { font-family: var(--mono-font); font-size: 14px; font-weight: 700; }
 
         .header-actions { display: flex; gap: 8px; align-items: center; }
         .btn {
             font-family: var(--sans-font);
-            font-size: 12px;
+            font-size: 11px;
             font-weight: 600;
-            padding: 6px 12px;
+            padding: 5px 10px;
             border-radius: 5px;
             border: 1px solid transparent;
             cursor: pointer;
-            transition: all 0.15s ease;
         }
         .btn-danger { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
         .btn-danger:hover { background: var(--red); color: #fff; }
         .btn-success { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
         .btn-success:hover { background: var(--green); color: #000; }
+        .btn-outline { background: #161e2c; color: var(--text-dim); border-color: var(--border); }
+        .btn-outline:hover, .btn-outline.active { border-color: var(--blue); color: var(--blue); background: rgba(56, 189, 248, 0.12); }
 
-        .view-tabs {
-            display: inline-flex;
-            background: #0d131d;
-            border: 1px solid var(--border);
-            border-radius: 6px;
-            padding: 2px;
-            gap: 2px;
-        }
-        .view-tab {
-            background: transparent;
-            border: none;
-            color: var(--text-dim);
-            font-size: 11px;
-            font-weight: 700;
-            padding: 4px 10px;
-            border-radius: 4px;
-            cursor: pointer;
-        }
-        .view-tab.active { background: rgba(56, 189, 248, 0.2); color: #38bdf8; }
-
-        .chart-grid, .cockpit-grid {
+        .main-grid {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 14px;
-            margin-bottom: 14px;
-        }
-        @media (max-width: 1100px) {
-            .chart-grid, .cockpit-grid { grid-template-columns: 1fr; }
-        }
-        body.focus-btc .workspace-grid,
-        body.focus-eth .workspace-grid {
-            display: grid;
-            grid-template-columns: 1.3fr 1fr;
-            gap: 14px;
+            grid-template-columns: 1.15fr 1fr;
+            gap: 12px;
+            margin-bottom: 12px;
             align-items: start;
         }
-        body.focus-btc .chart-grid,
-        body.focus-eth .chart-grid,
-        body.focus-btc .cockpit-grid,
-        body.focus-eth .cockpit-grid {
-            grid-template-columns: 1fr;
-            margin-bottom: 0;
-        }
-        body.focus-btc #chart-card-eth,
-        body.focus-btc #card-eth,
-        body.focus-eth #chart-card-btc,
-        body.focus-eth #card-btc { display: none; }
-        body.focus-btc .chart-canvas-wrap,
-        body.focus-eth .chart-canvas-wrap { height: 360px; }
+        @media (max-width: 1200px) { .main-grid { grid-template-columns: 1fr; } }
 
-        .card, .chart-card {
+        .card {
             background: var(--bg-panel);
             border: 1px solid var(--border);
             border-radius: 8px;
-            padding: 12px 16px;
+            padding: 12px 14px;
         }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 8px;
+            margin-bottom: 8px;
+            border-bottom: 1px solid var(--border-dim);
+        }
+        .card-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+
+        /* ── Top 20 Movers Scanner Table ── */
+        .movers-wrap { max-height: 430px; overflow-y: auto; }
+        .tbl { width: 100%; border-collapse: collapse; font-family: var(--mono-font); font-size: 11px; }
+        .tbl th {
+            text-align: left; font-size: 10px; color: var(--text-dim); text-transform: uppercase;
+            padding: 6px 6px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg-panel);
+        }
+        .tbl td { padding: 6px 6px; border-bottom: 1px solid var(--border-dim); }
+        .tbl tr:hover { background: rgba(56, 189, 248, 0.05); }
+        .tbl tr.selected-row { background: rgba(56, 189, 248, 0.12); }
+
+        /* ── Multi-Chart Dock ── */
+        .chart-dock {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .chart-card {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+        }
+        .chart-card.active-chart { border-color: var(--blue); }
         .chart-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
             margin-bottom: 6px;
             font-size: 12px;
+            cursor: pointer;
         }
-        .chart-legend { display: flex; gap: 10px; font-size: 10px; color: var(--text-dim); }
-        .legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
-        .chart-canvas-wrap { position: relative; width: 100%; height: 220px; }
-        .chart-canvas-wrap canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+        .chart-canvas-wrap { position: relative; width: 100%; height: 205px; }
+        .chart-canvas-wrap canvas { width: 100%; height: 100%; display: block; }
 
-        .card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding-bottom: 10px;
-            margin-bottom: 10px;
-            border-bottom: 1px solid var(--border-dim);
-        }
-        .card-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
-
-        .hero-banner {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: #0d131d;
-            border: 1px solid #1f2b3e;
-            border-radius: 6px;
-            padding: 8px 12px;
-            margin-bottom: 10px;
-        }
-        .hero-signal { font-family: var(--mono-font); font-size: 15px; font-weight: 800; }
-        .basis-pill {
-            font-family: var(--mono-font);
-            font-size: 11px;
-            font-weight: 700;
-            padding: 3px 8px;
-            border-radius: 4px;
-            background: rgba(167, 139, 250, 0.14);
-            border: 1px solid rgba(167, 139, 250, 0.35);
-            color: var(--purple);
-        }
-
-        .metric-row {
+        /* ── Quick Execution Panel ── */
+        .exec-metrics {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
             gap: 8px;
@@ -195,9 +158,9 @@
             background: var(--bg-card);
             border: 1px solid var(--border-dim);
             border-radius: 6px;
-            padding: 8px 10px;
+            padding: 7px 9px;
         }
-        .metric-cell .lbl { font-size: 10px; color: var(--text-dim); text-transform: uppercase; display: block; }
+        .metric-cell .lbl { font-size: 9px; color: var(--text-dim); text-transform: uppercase; display: block; }
         .metric-cell .val { font-family: var(--mono-font); font-size: 13px; font-weight: 700; margin-top: 2px; display: block; }
 
         .manual-trade-box {
@@ -207,113 +170,33 @@
             padding: 10px 12px;
             margin-bottom: 10px;
         }
-        .trade-controls-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 11px;
-            margin-bottom: 8px;
-            flex-wrap: wrap;
-            gap: 6px;
-        }
+        .trade-controls-header { display: flex; justify-content: space-between; align-items: center; font-size: 11px; margin-bottom: 8px; flex-wrap: wrap; gap: 6px; }
         .trade-inputs { display: flex; gap: 8px; font-size: 11px; color: var(--text-dim); }
         .trade-inputs input {
-            width: 52px;
-            background: #161e2c;
-            border: 1px solid var(--border-dim);
-            color: var(--text-main);
-            border-radius: 4px;
-            padding: 2px 4px;
-            font-size: 11px;
-            text-align: center;
-            font-family: var(--mono-font);
+            width: 52px; background: #161e2c; border: 1px solid var(--border-dim); color: var(--text-main);
+            border-radius: 4px; padding: 2px 4px; font-size: 11px; text-align: center; font-family: var(--mono-font);
         }
-        .preset-row {
-            display: flex;
-            justify-content: space-between;
-            gap: 6px;
-            margin-bottom: 8px;
-            flex-wrap: wrap;
-        }
+        .preset-row { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
         .chip-group { display: inline-flex; gap: 4px; }
         .chip-btn {
-            background: #161e2c;
-            border: 1px solid var(--border-dim);
-            color: var(--text-dim);
-            font-size: 10px;
-            font-family: var(--mono-font);
-            font-weight: 600;
-            padding: 2px 7px;
-            border-radius: 4px;
-            cursor: pointer;
+            background: #161e2c; border: 1px solid var(--border-dim); color: var(--text-dim);
+            font-size: 10px; font-family: var(--mono-font); font-weight: 600; padding: 2px 7px; border-radius: 4px; cursor: pointer;
         }
-        .chip-btn:hover, .chip-btn.active {
-            background: rgba(56, 189, 248, 0.18);
-            border-color: #38bdf8;
-            color: #38bdf8;
-        }
+        .chip-btn:hover, .chip-btn.active { background: rgba(56, 189, 248, 0.18); border-color: #38bdf8; color: #38bdf8; }
         .trade-buttons-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-        .btn-long {
-            background: rgba(16, 185, 129, 0.18);
-            border: 1px solid #059669;
-            color: #6ee7b7;
-            padding: 8px 10px;
-            border-radius: 5px;
-            font-weight: 700;
-            font-size: 12px;
-            cursor: pointer;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 2px;
+        .btn-long, .btn-short {
+            padding: 8px 10px; border-radius: 5px; font-weight: 700; font-size: 12px; cursor: pointer;
+            display: flex; flex-direction: column; align-items: center; gap: 2px;
         }
+        .btn-long { background: rgba(16, 185, 129, 0.18); border: 1px solid #059669; color: #6ee7b7; }
         .btn-long:hover { background: rgba(16, 185, 129, 0.35); border-color: #10b981; }
-        .btn-short {
-            background: rgba(239, 68, 68, 0.18);
-            border: 1px solid #dc2626;
-            color: #fca5a5;
-            padding: 8px 10px;
-            border-radius: 5px;
-            font-weight: 700;
-            font-size: 12px;
-            cursor: pointer;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 2px;
-        }
+        .btn-short { background: rgba(239, 68, 68, 0.18); border: 1px solid #dc2626; color: #fca5a5; }
         .btn-short:hover { background: rgba(239, 68, 68, 0.35); border-color: #ef4444; }
         .trade-preview { font-size: 10px; font-weight: 500; opacity: 0.9; font-family: var(--mono-font); }
 
-        .alpha-summary-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: rgba(22, 30, 44, 0.75);
-            border: 1px solid var(--border-dim);
-            border-radius: 6px;
-            padding: 6px 10px;
-            font-size: 11px;
-            font-family: var(--mono-font);
-        }
-        .btn-details-toggle {
-            background: transparent;
-            border: 1px solid var(--border);
-            color: var(--text-dim);
-            font-size: 10px;
-            padding: 2px 7px;
-            border-radius: 4px;
-            cursor: pointer;
-        }
-        .quant-details { display: none; margin-top: 8px; }
-        .quant-details.open { display: block; }
-
-        .bottom-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px; }
+        .bottom-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 12px; }
         @media (max-width: 1100px) { .bottom-grid { grid-template-columns: 1fr; } }
-        .tbl { width: 100%; border-collapse: collapse; font-family: var(--mono-font); font-size: 12px; }
-        .tbl th { text-align: left; font-size: 10px; color: var(--text-dim); text-transform: uppercase; padding: 6px 8px; border-bottom: 1px solid var(--border); }
-        .tbl td { padding: 8px; border-bottom: 1px solid var(--border-dim); }
-        .log-stream { height: 210px; overflow-y: auto; font-family: var(--mono-font); font-size: 11px; background: #0d131d; border: 1px solid var(--border-dim); border-radius: 6px; padding: 8px 10px; }
+        .log-stream { height: 175px; overflow-y: auto; font-family: var(--mono-font); font-size: 11px; background: #0d131d; border: 1px solid var(--border-dim); border-radius: 6px; padding: 8px 10px; }
         .log-line { margin-bottom: 4px; border-bottom: 1px dashed rgba(38, 49, 68, 0.4); padding-bottom: 3px; }
     </style>
 </head>
@@ -321,176 +204,98 @@
 
 <header>
     <div class="header-title">
-        <h1>⚡ Hyperliquid Futures Terminal</h1>
+        <h1>⚡ Hyperliquid Top-20 Movers & Multi-Chart Terminal</h1>
         <span class="badge mode" id="term-mode">DRY_RUN</span>
         <span class="badge armed" id="term-ks-badge">KILL SWITCH: ARMED</span>
         <span class="badge ws-ok" id="term-ws-badge">CONNECTING...</span>
     </div>
     <div class="header-stats">
         <div class="stat-item"><span class="label">Equity</span><span class="val highlight" id="term-equity">$1,000.00</span></div>
-        <div class="stat-item"><span class="label">Realized PnL</span><span class="val up" id="term-pnl">+$0.00</span></div>
+        <div class="stat-item"><span class="label">Realized</span><span class="val up" id="term-pnl">+$0.00</span></div>
         <div class="stat-item"><span class="label">Unrealized</span><span class="val" id="term-upnl">+$0.00</span></div>
         <div class="stat-item"><span class="label">Win Rate</span><span class="val" id="term-winrate">0.0% (0)</span></div>
     </div>
     <div class="header-actions">
-        <div class="view-tabs">
-            <button class="view-tab active" id="tab-split" onclick="setFocusMode('SPLIT')">SPLIT</button>
-            <button class="view-tab" id="tab-btc" onclick="setFocusMode('BTC')">₿ BTC</button>
-            <button class="view-tab" id="tab-eth" onclick="setFocusMode('ETH')">Ξ ETH</button>
-        </div>
+        <button class="btn btn-outline" onclick="openTopMoversCharts(4)">+ Top 4 Charts</button>
+        <button class="btn btn-outline" onclick="clearCharts()">Clear Charts</button>
         <button class="btn btn-danger" onclick="flattenAll()">FLATTEN ALL</button>
         <button class="btn btn-danger" onclick="tripKillSwitch()">TRIP KILL</button>
         <button class="btn btn-success" onclick="resetKillSwitch()">RESET</button>
     </div>
 </header>
 
-<div class="workspace-grid">
-    <div class="chart-grid">
-        <div class="chart-card" id="chart-card-btc">
-            <div class="chart-header">
-                <div><strong style="color:#f7931a;">₿ BTC-PERP</strong> <span class="dim">5m History ➔ 5m Forecast Cone</span></div>
-                <div class="chart-legend">
-                    <span><i class="legend-dot" style="background:#a78bfa;"></i>HL Perp</span>
-                    <span><i class="legend-dot" style="background:#38bdf8;"></i>US Spot</span>
-                    <span><i class="legend-dot" style="background:#10b981;"></i>+5m Pred (±1σ/2σ)</span>
-                </div>
-            </div>
-            <div class="chart-canvas-wrap"><canvas id="chart-btc"></canvas></div>
+<!-- Clickable Multi-Graph Dock -->
+<div class="chart-dock" id="chart-dock"></div>
+
+<div class="main-grid">
+    <!-- Top 20 Moving Coins Since UTC Midnight -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">🔥 Top 20 Movers (Since 00:00 UTC • Vol ≥ $500k)</span>
+            <span class="dim mono" style="font-size:10px;">Click coin for chart / trade</span>
         </div>
-        <div class="chart-card" id="chart-card-eth">
-            <div class="chart-header">
-                <div><strong style="color:#627eea;">Ξ ETH-PERP</strong> <span class="dim">5m History ➔ 5m Forecast Cone</span></div>
-                <div class="chart-legend">
-                    <span><i class="legend-dot" style="background:#a78bfa;"></i>HL Perp</span>
-                    <span><i class="legend-dot" style="background:#38bdf8;"></i>US Spot</span>
-                    <span><i class="legend-dot" style="background:#10b981;"></i>+5m Pred (±1σ/2σ)</span>
-                </div>
-            </div>
-            <div class="chart-canvas-wrap"><canvas id="chart-eth"></canvas></div>
+        <div class="movers-wrap">
+            <table class="tbl">
+                <thead>
+                    <tr>
+                        <th>#</th><th>Coin</th><th>Price</th><th>Midnight %</th><th>24h Vol</th><th>Alpha / Sig</th><th>Chart</th>
+                    </tr>
+                </thead>
+                <tbody id="movers-tbody">
+                    <tr><td colspan="7" class="dim" style="text-align:center; padding:18px;">Loading Hyperliquid universe...</td></tr>
+                </tbody>
+            </table>
         </div>
     </div>
 
-    <div class="cockpit-grid">
-        <!-- BTC Card -->
-        <div class="card" id="card-btc">
-            <div class="card-header">
-                <div class="card-title"><span style="color:#f7931a;">₿</span> BTC-USD PERP</div>
-                <span class="badge mode" id="btc-signal-badge">FLAT</span>
-            </div>
-            <div class="hero-banner">
-                <div>
-                    <div class="lbl" style="font-size:9px; color:var(--text-dim);">ALPHA COMPOSITE</div>
-                    <div class="hero-signal" id="btc-hero-signal">FLAT (Z: +0.00)</div>
-                </div>
-                <div class="basis-pill" id="btc-basis-pill">BASIS: -- bps</div>
-            </div>
-            <div class="metric-row">
-                <div class="metric-cell"><span class="lbl">HL Perp Mid</span><span class="val" style="color:#a78bfa;" id="btc-hl-mid">--</span></div>
-                <div class="metric-cell"><span class="lbl">US Spot Comp</span><span class="val" style="color:#38bdf8;" id="btc-cf-spot">--</span></div>
-                <div class="metric-cell"><span class="lbl">HL Bid / Ask</span><span class="val" id="btc-l2-quotes">-- / --</span></div>
-                <div class="metric-cell"><span class="lbl">15m Vol</span><span class="val highlight" id="btc-vol">--</span></div>
-            </div>
-            <div class="manual-trade-box">
-                <div class="trade-controls-header">
-                    <span style="font-weight:700; color:#38bdf8;">⚡ ONE-CLICK PERP (AUTO TP/SL)</span>
-                    <div class="trade-inputs">
-                        <label>$: <input type="number" id="btc-notional" value="100" min="10" step="10" oninput="updatePreviews()"></label>
-                        <label>Lev: <input type="number" id="btc-lev" value="3" min="1" max="20" oninput="updatePreviews()"></label>
-                        <label>TP%: <input type="number" id="btc-tp" value="0.60" step="0.05" oninput="updatePreviews()"></label>
-                        <label>SL%: <input type="number" id="btc-sl" value="0.40" step="0.05" oninput="updatePreviews()"></label>
-                    </div>
-                </div>
-                <div class="preset-row">
-                    <div class="chip-group">
-                        <button class="chip-btn" onclick="setNotional('btc', 50, this)">$50</button>
-                        <button class="chip-btn active" onclick="setNotional('btc', 100, this)">$100</button>
-                        <button class="chip-btn" onclick="setNotional('btc', 250, this)">$250</button>
-                        <button class="chip-btn" onclick="setNotional('btc', 500, this)">$500</button>
-                    </div>
-                    <div class="chip-group">
-                        <button class="chip-btn" onclick="setTpSl('btc', 0.35, 0.25, this)">Scalp</button>
-                        <button class="chip-btn active" onclick="setTpSl('btc', 0.60, 0.40, this)">Balanced</button>
-                        <button class="chip-btn" onclick="setTpSl('btc', 1.20, 0.60, this)">Trend</button>
-                    </div>
-                </div>
-                <div class="trade-buttons-row">
-                    <button class="btn-long" onclick="executeOrder('BTC', 'LONG')">LONG BTC <span class="trade-preview" id="btc-long-preview">--</span></button>
-                    <button class="btn-short" onclick="executeOrder('BTC', 'SHORT')">SHORT BTC <span class="trade-preview" id="btc-short-preview">--</span></button>
+    <!-- Active Coin Quick Execution & Alpha Diagnostics -->
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">🎯 Execution Ticket: <span class="highlight mono" id="exec-symbol">BTC</span></div>
+            <span class="badge mode" id="exec-signal-badge">FLAT</span>
+        </div>
+
+        <div class="exec-metrics">
+            <div class="metric-cell"><span class="lbl">HL Perp Mid</span><span class="val" style="color:#a78bfa;" id="exec-mid">--</span></div>
+            <div class="metric-cell"><span class="lbl">Midnight %</span><span class="val" id="exec-chg">--</span></div>
+            <div class="metric-cell"><span class="lbl">Alpha Z</span><span class="val" id="exec-alphaz">--</span></div>
+            <div class="metric-cell"><span class="lbl">3m Mom Z</span><span class="val" id="exec-momz">--</span></div>
+        </div>
+
+        <div class="manual-trade-box">
+            <div class="trade-controls-header">
+                <span style="font-weight:700; color:#38bdf8;">⚡ ONE-CLICK PERP (AUTO TP/SL)</span>
+                <div class="trade-inputs">
+                    <label>$: <input type="number" id="exec-notional" value="100" min="10" step="10" oninput="updatePreviews()"></label>
+                    <label>Lev: <input type="number" id="exec-lev" value="3" min="1" max="20" oninput="updatePreviews()"></label>
+                    <label>TP%: <input type="number" id="exec-tp" value="0.60" step="0.05" oninput="updatePreviews()"></label>
+                    <label>SL%: <input type="number" id="exec-sl" value="0.40" step="0.05" oninput="updatePreviews()"></label>
                 </div>
             </div>
-            <div class="alpha-summary-bar">
-                <span id="btc-alpha-summary">Alpha: --</span>
-                <button class="btn-details-toggle" id="btc-details-btn" onclick="toggleDetails('btc')">Details ▾</button>
-            </div>
-            <div class="quant-details" id="btc-quant-details">
-                <div class="metric-row" style="margin-bottom:0;">
-                    <div class="metric-cell"><span class="lbl">HL 5L OFI Z</span><span class="val" id="btc-ofi-z">--</span></div>
-                    <div class="metric-cell"><span class="lbl">Spot TFI (30s)</span><span class="val" id="btc-spot-tfi">--</span></div>
-                    <div class="metric-cell"><span class="lbl">L1 Book Skew</span><span class="val" id="btc-book-imb">--</span></div>
-                    <div class="metric-cell"><span class="lbl">3m Mom Z</span><span class="val" id="btc-mom-z">--</span></div>
+            <div class="preset-row">
+                <div class="chip-group">
+                    <button class="chip-btn" onclick="setNotional(50, this)">$50</button>
+                    <button class="chip-btn active" onclick="setNotional(100, this)">$100</button>
+                    <button class="chip-btn" onclick="setNotional(250, this)">$250</button>
+                    <button class="chip-btn" onclick="setNotional(500, this)">$500</button>
                 </div>
+                <div class="chip-group">
+                    <button class="chip-btn" onclick="setTpSl(0.35, 0.25, this)">Scalp</button>
+                    <button class="chip-btn active" onclick="setTpSl(0.60, 0.40, this)">Balanced</button>
+                    <button class="chip-btn" onclick="setTpSl(1.20, 0.60, this)">Trend</button>
+                </div>
+            </div>
+            <div class="trade-buttons-row">
+                <button class="btn-long" onclick="executeOrder('LONG')">LONG <span id="exec-btn-long-sym">BTC</span> <span class="trade-preview" id="exec-long-preview">--</span></button>
+                <button class="btn-short" onclick="executeOrder('SHORT')">SHORT <span id="exec-btn-short-sym">BTC</span> <span class="trade-preview" id="exec-short-preview">--</span></button>
             </div>
         </div>
 
-        <!-- ETH Card -->
-        <div class="card" id="card-eth">
-            <div class="card-header">
-                <div class="card-title"><span style="color:#627eea;">Ξ</span> ETH-USD PERP</div>
-                <span class="badge mode" id="eth-signal-badge">FLAT</span>
-            </div>
-            <div class="hero-banner">
-                <div>
-                    <div class="lbl" style="font-size:9px; color:var(--text-dim);">ALPHA COMPOSITE</div>
-                    <div class="hero-signal" id="eth-hero-signal">FLAT (Z: +0.00)</div>
-                </div>
-                <div class="basis-pill" id="eth-basis-pill">BASIS: -- bps</div>
-            </div>
-            <div class="metric-row">
-                <div class="metric-cell"><span class="lbl">HL Perp Mid</span><span class="val" style="color:#a78bfa;" id="eth-hl-mid">--</span></div>
-                <div class="metric-cell"><span class="lbl">US Spot Comp</span><span class="val" style="color:#38bdf8;" id="eth-cf-spot">--</span></div>
-                <div class="metric-cell"><span class="lbl">HL Bid / Ask</span><span class="val" id="eth-l2-quotes">-- / --</span></div>
-                <div class="metric-cell"><span class="lbl">15m Vol</span><span class="val highlight" id="eth-vol">--</span></div>
-            </div>
-            <div class="manual-trade-box">
-                <div class="trade-controls-header">
-                    <span style="font-weight:700; color:#38bdf8;">⚡ ONE-CLICK PERP (AUTO TP/SL)</span>
-                    <div class="trade-inputs">
-                        <label>$: <input type="number" id="eth-notional" value="100" min="10" step="10" oninput="updatePreviews()"></label>
-                        <label>Lev: <input type="number" id="eth-lev" value="3" min="1" max="20" oninput="updatePreviews()"></label>
-                        <label>TP%: <input type="number" id="eth-tp" value="0.70" step="0.05" oninput="updatePreviews()"></label>
-                        <label>SL%: <input type="number" id="eth-sl" value="0.45" step="0.05" oninput="updatePreviews()"></label>
-                    </div>
-                </div>
-                <div class="preset-row">
-                    <div class="chip-group">
-                        <button class="chip-btn" onclick="setNotional('eth', 50, this)">$50</button>
-                        <button class="chip-btn active" onclick="setNotional('eth', 100, this)">$100</button>
-                        <button class="chip-btn" onclick="setNotional('eth', 250, this)">$250</button>
-                        <button class="chip-btn" onclick="setNotional('eth', 500, this)">$500</button>
-                    </div>
-                    <div class="chip-group">
-                        <button class="chip-btn" onclick="setTpSl('eth', 0.40, 0.30, this)">Scalp</button>
-                        <button class="chip-btn active" onclick="setTpSl('eth', 0.70, 0.45, this)">Balanced</button>
-                        <button class="chip-btn" onclick="setTpSl('eth', 1.40, 0.70, this)">Trend</button>
-                    </div>
-                </div>
-                <div class="trade-buttons-row">
-                    <button class="btn-long" onclick="executeOrder('ETH', 'LONG')">LONG ETH <span class="trade-preview" id="eth-long-preview">--</span></button>
-                    <button class="btn-short" onclick="executeOrder('ETH', 'SHORT')">SHORT ETH <span class="trade-preview" id="eth-short-preview">--</span></button>
-                </div>
-            </div>
-            <div class="alpha-summary-bar">
-                <span id="eth-alpha-summary">Alpha: --</span>
-                <button class="btn-details-toggle" id="eth-details-btn" onclick="toggleDetails('eth')">Details ▾</button>
-            </div>
-            <div class="quant-details" id="eth-quant-details">
-                <div class="metric-row" style="margin-bottom:0;">
-                    <div class="metric-cell"><span class="lbl">HL 5L OFI Z</span><span class="val" id="eth-ofi-z">--</span></div>
-                    <div class="metric-cell"><span class="lbl">Spot TFI (30s)</span><span class="val" id="eth-spot-tfi">--</span></div>
-                    <div class="metric-cell"><span class="lbl">L1 Book Skew</span><span class="val" id="eth-book-imb">--</span></div>
-                    <div class="metric-cell"><span class="lbl">3m Mom Z</span><span class="val" id="eth-mom-z">--</span></div>
-                </div>
-            </div>
+        <div class="exec-metrics" style="margin-bottom:0;">
+            <div class="metric-cell"><span class="lbl">US Spot</span><span class="val" style="color:#38bdf8;" id="exec-spot">--</span></div>
+            <div class="metric-cell"><span class="lbl">Basis bps</span><span class="val" id="exec-basis">--</span></div>
+            <div class="metric-cell"><span class="lbl">Spot TFI</span><span class="val" id="exec-tfi">--</span></div>
+            <div class="metric-cell"><span class="lbl">15m Vol</span><span class="val highlight" id="exec-vol">--</span></div>
         </div>
     </div>
 </div>
@@ -503,7 +308,7 @@
                 <tr><th>Asset</th><th>Side</th><th>Size</th><th>Entry</th><th>TP Target</th><th>SL Stop</th><th>Unrealized</th><th>Action</th></tr>
             </thead>
             <tbody id="positions-tbody">
-                <tr><td colspan="8" class="dim" style="text-align:center; padding:16px;">No active perp positions.</td></tr>
+                <tr><td colspan="8" class="dim" style="text-align:center; padding:14px;">No active perp positions.</td></tr>
             </tbody>
         </table>
     </div>
@@ -514,95 +319,101 @@
 </div>
 
 <script>
-const chartState = { BTC: { history: [], latest: null, hoverX: null }, ETH: { history: [], latest: null, hoverX: null } };
+let selectedSymbol = 'BTC';
+let openCharts = ['BTC', 'ETH'];
+const chartHistory = {};
 window.latestMatrix = {};
+window.latestMovers = [];
 
 function el(id) { return document.getElementById(id); }
 function setTxt(id, txt, cls) {
-    const node = el(id);
-    if (!node) return;
-    if (node.textContent !== String(txt)) node.textContent = txt;
-    if (cls) node.className = cls;
+    const n = el(id);
+    if (!n) return;
+    if (n.textContent !== String(txt)) n.textContent = txt;
+    if (cls) n.className = cls;
+}
+function fmtPx(px) {
+    if (!px || px <= 0) return '--';
+    if (px >= 1000) return px.toLocaleString('en-US', {minimumFractionDigits:1, maximumFractionDigits:1});
+    if (px >= 10) return px.toFixed(3);
+    if (px >= 1) return px.toFixed(4);
+    return px.toFixed(6);
 }
 
-function setFocusMode(mode) {
-    document.body.classList.remove('focus-btc', 'focus-eth');
-    document.querySelectorAll('.view-tab').forEach(b => b.classList.remove('active'));
-    if (mode === 'BTC') { document.body.classList.add('focus-btc'); el('tab-btc').classList.add('active'); }
-    else if (mode === 'ETH') { document.body.classList.add('focus-eth'); el('tab-eth').classList.add('active'); }
-    else { el('tab-split').classList.add('active'); }
-    setTimeout(() => { drawChart('BTC'); drawChart('ETH'); }, 40);
-}
-
-function toggleDetails(c) {
-    const box = el(`${c}-quant-details`), btn = el(`${c}-details-btn`);
-    if (!box || !btn) return;
-    btn.textContent = box.classList.toggle('open') ? 'Details ▴' : 'Details ▾';
-}
-
-function setNotional(c, val, btn) {
-    el(`${c}-notional`).value = val;
-    btn.parentElement.querySelectorAll('.chip-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    updatePreviews();
-}
-
-function setTpSl(c, tp, sl, btn) {
-    el(`${c}-tp`).value = tp;
-    el(`${c}-sl`).value = sl;
-    btn.parentElement.querySelectorAll('.chip-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    updatePreviews();
-}
-
-function updatePreviews() {
-    for (const coin of ['BTC', 'ETH']) {
-        const c = coin.toLowerCase();
-        const m = window.latestMatrix[coin];
-        if (!m || !m.hl_mid) continue;
-        const px = m.hl_mid;
-        const dec = coin === 'BTC' ? 0 : 1;
-        const notional = parseFloat(el(`${c}-notional`).value || '100');
-        const tpPct = parseFloat(el(`${c}-tp`).value || '0.6');
-        const slPct = parseFloat(el(`${c}-sl`).value || '0.4');
-        const win$ = (notional * (tpPct / 100)).toFixed(2);
-        const loss$ = (notional * (slPct / 100)).toFixed(2);
-        const lTp = (px * (1 + tpPct / 100)).toFixed(dec), lSl = (px * (1 - slPct / 100)).toFixed(dec);
-        const sTp = (px * (1 - tpPct / 100)).toFixed(dec), sSl = (px * (1 + slPct / 100)).toFixed(dec);
-        setTxt(`${c}-long-preview`, `TP ${lTp} (+$${win$}) | SL ${lSl} (-$${loss$})`);
-        setTxt(`${c}-short-preview`, `TP ${sTp} (+$${win$}) | SL ${sSl} (-$${loss$})`);
+function selectSymbol(sym) {
+    selectedSymbol = sym;
+    setTxt('exec-symbol', sym);
+    setTxt('exec-btn-long-sym', sym);
+    setTxt('exec-btn-short-sym', sym);
+    const m = window.latestMatrix[sym];
+    if (m && m.max_leverage) {
+        const levInp = el('exec-lev');
+        if (parseInt(levInp.value, 10) > m.max_leverage) levInp.value = m.max_leverage;
+        levInp.max = m.max_leverage;
     }
+    updateExecPanel();
+    renderMovers(window.latestMovers);
+    renderChartDock();
 }
 
-function updateCoin(coin, m) {
-    const c = coin.toLowerCase();
-    const dec = coin === 'BTC' ? 1 : 2;
-    setTxt(`${c}-hl-mid`, m.hl_mid ? `$${m.hl_mid.toLocaleString('en-US', {minimumFractionDigits:dec})}` : '--');
-    setTxt(`${c}-cf-spot`, m.cf_spot ? `$${m.cf_spot.toLocaleString('en-US', {minimumFractionDigits:dec})}` : '--');
-    setTxt(`${c}-l2-quotes`, `${m.hl_bid || '--'} / ${m.hl_ask || '--'}`);
-    setTxt(`${c}-vol`, m.eff_vol_15m ? `$${m.eff_vol_15m.toFixed(1)}` : '--');
-    setTxt(`${c}-basis-pill`, `BASIS: ${m.basis_bps >= 0 ? '+' : ''}${m.basis_bps.toFixed(1)} bps ($${m.basis_dollar >= 0 ? '+' : ''}${m.basis_dollar.toFixed(2)})`);
-    const sigCls = m.signal === 'LONG' ? 'badge armed' : (m.signal === 'SHORT' ? 'badge tripped' : 'badge mode');
-    setTxt(`${c}-signal-badge`, m.signal, sigCls);
-    setTxt(`${c}-hero-signal`, `${m.signal} (Z: ${m.alpha_z >= 0 ? '+' : ''}${m.alpha_z.toFixed(2)})`, `hero-signal ${m.alpha_z > 0.2 ? 'up' : (m.alpha_z < -0.2 ? 'down' : 'dim')}`);
-    setTxt(`${c}-ofi-z`, `${m.ofi_z >= 0 ? '+' : ''}${m.ofi_z.toFixed(2)}`);
-    setTxt(`${c}-spot-tfi`, `${m.spot_tfi >= 0 ? '+' : ''}${(m.spot_tfi * 100).toFixed(0)}%`);
-    setTxt(`${c}-book-imb`, `${m.book_imb >= 0 ? '+' : ''}${(m.book_imb * 100).toFixed(0)}%`);
-    setTxt(`${c}-mom-z`, `${m.momentum_z >= 0 ? '+' : ''}${m.momentum_z.toFixed(2)}`);
-    setTxt(`${c}-alpha-summary`, `OFI ${m.ofi_z >= 0 ? '+' : ''}${m.ofi_z.toFixed(1)} • TFI ${(m.spot_tfi * 100).toFixed(0)}% • Mom ${m.momentum_z >= 0 ? '+' : ''}${m.momentum_z.toFixed(2)}σ`);
-
-    const st = chartState[coin];
-    const ts = m.ts || (Date.now() / 1000);
-    const last = st.history.length ? st.history[st.history.length - 1] : null;
-    if (!last || ts - last.ts >= 0.8) st.history.push({ ts, hl: m.hl_mid, cf: m.cf_spot });
-    else { last.hl = m.hl_mid; last.cf = m.cf_spot; }
-    while (st.history.length && st.history[0].ts < ts - 305) st.history.shift();
-    st.latest = m;
-    drawChart(coin);
+function toggleChart(sym, ev) {
+    if (ev) ev.stopPropagation();
+    const idx = openCharts.indexOf(sym);
+    if (idx >= 0) openCharts.splice(idx, 1);
+    else openCharts.push(sym);
+    selectSymbol(sym);
+    renderChartDock();
+    drawAllOpenCharts();
 }
 
-function drawChart(coin) {
-    const canvas = el(`chart-${coin.toLowerCase()}`);
+function openTopMoversCharts(n) {
+    const syms = (window.latestMovers || []).slice(0, n).map(m => m.symbol);
+    for (const s of syms) if (!openCharts.includes(s)) openCharts.push(s);
+    renderChartDock();
+    drawAllOpenCharts();
+}
+
+function clearCharts() {
+    openCharts = [];
+    renderChartDock();
+}
+
+function renderChartDock() {
+    const dock = el('chart-dock');
+    const existingIds = Array.from(dock.children).map(c => c.dataset.sym);
+    const same = existingIds.length === openCharts.length && existingIds.every((v, i) => v === openCharts[i]);
+    if (same) {
+        Array.from(dock.children).forEach(card => {
+            card.classList.toggle('active-chart', card.dataset.sym === selectedSymbol);
+        });
+        return;
+    }
+    dock.innerHTML = openCharts.map(sym => `
+        <div class="chart-card ${sym === selectedSymbol ? 'active-chart' : ''}" data-sym="${sym}">
+            <div class="chart-header" onclick="selectSymbol('${sym}')">
+                <div><strong style="color:#a78bfa;">${sym}-PERP</strong> <span class="mono" id="ch-px-${sym}">--</span> <span class="mono" id="ch-chg-${sym}">--</span></div>
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <span class="dim" style="font-size:10px;">5m Hist ➔ +5m Pred</span>
+                    <button class="btn btn-outline" style="padding:1px 6px; font-size:10px;" onclick="toggleChart('${sym}', event)">✕</button>
+                </div>
+            </div>
+            <div class="chart-canvas-wrap"><canvas id="canvas-${sym}"></canvas></div>
+        </div>
+    `).join('');
+}
+
+function drawAllOpenCharts() {
+    for (const sym of openCharts) drawCoinChart(sym);
+}
+
+function drawCoinChart(sym) {
+    const m = window.latestMatrix[sym];
+    if (m) {
+        setTxt(`ch-px-${sym}`, `$${fmtPx(m.hl_mid)}`);
+        const chg = m.chg_24h_pct || 0;
+        setTxt(`ch-chg-${sym}`, `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%`, `mono ${chg >= 0 ? 'up' : 'down'}`);
+    }
+    const canvas = el(`canvas-${sym}`);
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     if (rect.width < 20 || rect.height < 20) return;
@@ -611,18 +422,24 @@ function drawChart(coin) {
     canvas.height = Math.round(rect.height * dpr);
     const ctx = canvas.getContext('2d');
     ctx.save(); ctx.scale(dpr, dpr);
-    const W = rect.width, H = rect.height, padL = 10, padR = 64, padT = 14, padB = 22;
+
+    const W = rect.width, H = rect.height, padL = 8, padR = 66, padT = 12, padB = 20;
     const plotW = W - padL - padR, plotH = H - padT - padB;
-    const st = chartState[coin], m = st.latest, hist = st.history;
-    if (!m || !m.hl_mid) { ctx.restore(); return; }
+    const hist = chartHistory[sym] || [];
+    if (!m || !m.hl_mid) {
+        ctx.fillStyle = '#8b9bb4'; ctx.font = '11px Inter, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(`Collecting ticks for ${sym}...`, W / 2, H / 2);
+        ctx.restore(); return;
+    }
 
     const nowTs = hist.length ? hist[hist.length - 1].ts : (Date.now() / 1000);
     const tMin = nowTs - 300, tMax = nowTs + 300;
-    const vol5m = (m.eff_vol_15m || 200) * Math.sqrt(300 / 900);
+    const effVol = m.eff_vol_15m || (m.hl_mid * 0.004);
+    const vol5m = effVol * Math.sqrt(300 / 900);
     const drift5m = (m.alpha_z || 0) * vol5m * 0.45;
     const fc = [];
     for (let dt = 0; dt <= 300; dt += 15) {
-        const sig = (m.eff_vol_15m || 200) * Math.sqrt(dt / 900);
+        const sig = effVol * Math.sqrt(dt / 900);
         const mean = m.hl_mid + drift5m * (dt === 0 ? 0 : 1 - Math.exp(-dt / 90));
         fc.push({ ts: nowTs + dt, mean, up1: mean + sig, dn1: mean - sig, up2: mean + 2 * sig, dn2: mean - 2 * sig });
     }
@@ -634,13 +451,12 @@ function drawChart(coin) {
     yMin -= span * 0.08; yMax += span * 0.08;
     const xOf = t => padL + ((t - tMin) / (tMax - tMin)) * plotW;
     const yOf = p => padT + (1 - (p - yMin) / (yMax - yMin)) * plotH;
-    const dec = m.hl_mid > 5000 ? 0 : 2;
 
     ctx.strokeStyle = 'rgba(38,49,68,0.5)'; ctx.font = '10px JetBrains Mono, monospace'; ctx.fillStyle = '#8b9bb4';
     for (let i = 0; i <= 4; i++) {
         const y = padT + (i / 4) * plotH, p = yMin + (1 - i / 4) * (yMax - yMin);
         ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
-        ctx.fillText(p.toFixed(dec), padL + plotW + 6, y + 3);
+        ctx.fillText(fmtPx(p), padL + plotW + 5, y + 3);
     }
     const nowX = xOf(nowTs);
     ctx.strokeStyle = 'rgba(56,189,248,0.5)'; ctx.setLineDash([3,3]);
@@ -658,7 +474,7 @@ function drawChart(coin) {
     const cfPts = hist.filter(p => p.cf > 0);
     if (cfPts.length > 1) {
         ctx.beginPath(); cfPts.forEach((p, i) => i === 0 ? ctx.moveTo(xOf(p.ts), yOf(p.cf)) : ctx.lineTo(xOf(p.ts), yOf(p.cf)));
-        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.3; ctx.stroke();
     }
     if (hist.length > 1) {
         ctx.beginPath(); hist.forEach((p, i) => i === 0 ? ctx.moveTo(xOf(p.ts), yOf(p.hl)) : ctx.lineTo(xOf(p.ts), yOf(p.hl)));
@@ -670,10 +486,71 @@ function drawChart(coin) {
     ctx.restore();
 }
 
+function setNotional(val, btn) {
+    el('exec-notional').value = val;
+    btn.parentElement.querySelectorAll('.chip-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    updatePreviews();
+}
+function setTpSl(tp, sl, btn) {
+    el('exec-tp').value = tp; el('exec-sl').value = sl;
+    btn.parentElement.querySelectorAll('.chip-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    updatePreviews();
+}
+
+function updatePreviews() {
+    const m = window.latestMatrix[selectedSymbol];
+    if (!m || !m.hl_mid) return;
+    const px = m.hl_mid;
+    const notional = parseFloat(el('exec-notional').value || '100');
+    const tpPct = parseFloat(el('exec-tp').value || '0.6');
+    const slPct = parseFloat(el('exec-sl').value || '0.4');
+    const win$ = (notional * (tpPct / 100)).toFixed(2), loss$ = (notional * (slPct / 100)).toFixed(2);
+    setTxt('exec-long-preview', `TP ${fmtPx(px * (1 + tpPct / 100))} (+$${win$}) | SL ${fmtPx(px * (1 - slPct / 100))} (-$${loss$})`);
+    setTxt('exec-short-preview', `TP ${fmtPx(px * (1 - tpPct / 100))} (+$${win$}) | SL ${fmtPx(px * (1 + slPct / 100))} (-$${loss$})`);
+}
+
+function updateExecPanel() {
+    const m = window.latestMatrix[selectedSymbol];
+    if (!m) return;
+    setTxt('exec-mid', `$${fmtPx(m.hl_mid)}`);
+    const chg = m.chg_24h_pct || 0;
+    setTxt('exec-chg', `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%`, `val ${chg >= 0 ? 'up' : 'down'}`);
+    setTxt('exec-alphaz', `${m.alpha_z >= 0 ? '+' : ''}${m.alpha_z.toFixed(2)}`, `val ${m.alpha_z > 0.2 ? 'up' : (m.alpha_z < -0.2 ? 'down' : 'dim')}`);
+    setTxt('exec-momz', `${m.momentum_z >= 0 ? '+' : ''}${m.momentum_z.toFixed(2)}`);
+    setTxt('exec-signal-badge', m.signal, m.signal === 'LONG' ? 'badge armed' : (m.signal === 'SHORT' ? 'badge tripped' : 'badge mode'));
+    setTxt('exec-spot', m.cf_spot > 0 ? `$${fmtPx(m.cf_spot)}` : 'N/A');
+    setTxt('exec-basis', m.cf_spot > 0 ? `${m.basis_bps >= 0 ? '+' : ''}${m.basis_bps.toFixed(1)} bps` : '--');
+    setTxt('exec-tfi', m.cf_spot > 0 ? `${(m.spot_tfi * 100).toFixed(0)}%` : '--');
+    setTxt('exec-vol', m.eff_vol_15m ? `$${fmtPx(m.eff_vol_15m)}` : '--');
+    updatePreviews();
+}
+
+function renderMovers(movers) {
+    const tbody = el('movers-tbody');
+    if (!movers || !movers.length) return;
+    tbody.innerHTML = movers.map(r => {
+        const isChartOpen = openCharts.includes(r.symbol);
+        const isSel = r.symbol === selectedSymbol;
+        const chgCls = r.chg_24h_pct >= 0 ? 'up' : 'down';
+        const sigCls = r.signal === 'LONG' ? 'up' : (r.signal === 'SHORT' ? 'down' : 'dim');
+        return `<tr class="${isSel ? 'selected-row' : ''}" onclick="selectSymbol('${r.symbol}')" style="cursor:pointer;">
+            <td class="dim">${r.rank}</td>
+            <td><b>${r.symbol}</b> <span class="dim" style="font-size:9px;">${r.max_leverage}x</span></td>
+            <td>$${fmtPx(r.hl_mid)}</td>
+            <td class="${chgCls}"><b>${r.chg_24h_pct >= 0 ? '+' : ''}${r.chg_24h_pct.toFixed(2)}%</b></td>
+            <td class="dim">$${(r.day_vol_usd / 1e6).toFixed(1)}M</td>
+            <td class="${sigCls}">${r.signal} (${r.alpha_z >= 0 ? '+' : ''}${r.alpha_z.toFixed(2)})</td>
+            <td><button class="btn btn-outline ${isChartOpen ? 'active' : ''}" style="padding:2px 6px; font-size:10px;" onclick="toggleChart('${r.symbol}', event)">${isChartOpen ? '✓ Chart' : '+ Chart'}</button></td>
+        </tr>`;
+    }).join('');
+}
+
 function renderPositions(brackets) {
     const tbody = el('positions-tbody');
     if (!brackets || !brackets.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="dim" style="text-align:center; padding:16px;">No active perp positions.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="dim" style="text-align:center; padding:14px;">No active perp positions.</td></tr>';
         return;
     }
     tbody.innerHTML = brackets.map(b => {
@@ -684,9 +561,9 @@ function renderPositions(brackets) {
             <td><b>${b.symbol}</b> (${b.leverage}x)</td>
             <td class="${b.side === 'LONG' ? 'up' : 'down'}"><b>${b.side}</b></td>
             <td>${b.filled_size}</td>
-            <td>$${b.entry_price}</td>
-            <td class="up">$${b.tp_price}</td>
-            <td class="down">$${b.sl_price}</td>
+            <td>$${fmtPx(b.entry_price)}</td>
+            <td class="up">$${fmtPx(b.tp_price)}</td>
+            <td class="down">$${fmtPx(b.sl_price)}</td>
             <td class="${upnl >= 0 ? 'up' : 'down'}">${upnl >= 0 ? '+$' : '-$'}${Math.abs(upnl).toFixed(2)}</td>
             <td><button class="btn btn-danger" style="padding:2px 8px; font-size:10px;" onclick="flattenOne('${b.ticket_id}')">Flatten</button></td>
         </tr>`;
@@ -696,6 +573,7 @@ function renderPositions(brackets) {
 function handlePayload(d) {
     if (!d) return;
     window.latestMatrix = d.matrix || {};
+    window.latestMovers = d.top_movers || [];
     setTxt('term-mode', d.mode || 'DRY_RUN');
     setTxt('term-ks-badge', d.kill_switch?.tripped ? 'KILL SWITCH: TRIPPED' : 'KILL SWITCH: ARMED', d.kill_switch?.tripped ? 'badge tripped' : 'badge armed');
     setTxt('term-ws-badge', d.hl_ws_connected ? '● LIVE HL WS (4 Hz)' : 'RECONNECTING...', d.hl_ws_connected ? 'badge ws-ok' : 'badge ws-down');
@@ -704,9 +582,23 @@ function handlePayload(d) {
     setTxt('term-pnl', `${(pf.total_pnl || 0) >= 0 ? '+$' : '-$'}${Math.abs(pf.total_pnl || 0).toFixed(2)}`, `val ${(pf.total_pnl || 0) >= 0 ? 'up' : 'down'}`);
     setTxt('term-upnl', `${(pf.unrealized_pnl || 0) >= 0 ? '+$' : '-$'}${Math.abs(pf.unrealized_pnl || 0).toFixed(2)}`, `val ${(pf.unrealized_pnl || 0) >= 0 ? 'up' : 'down'}`);
     setTxt('term-winrate', `${(pf.win_rate_pct || 0).toFixed(1)}% (${pf.total_trades || 0})`);
-    if (d.matrix?.BTC) updateCoin('BTC', d.matrix.BTC);
-    if (d.matrix?.ETH) updateCoin('ETH', d.matrix.ETH);
-    updatePreviews();
+
+    // Append latest points to chartHistory for tracked coins
+    for (const [sym, m] of Object.entries(window.latestMatrix)) {
+        if (!m || !m.hl_mid) continue;
+        if (!chartHistory[sym]) chartHistory[sym] = [];
+        const arr = chartHistory[sym];
+        const ts = m.ts || (Date.now() / 1000);
+        const last = arr.length ? arr[arr.length - 1] : null;
+        if (!last || ts - last.ts >= 0.8) arr.push({ ts, hl: m.hl_mid, cf: m.cf_spot || 0 });
+        else { last.hl = m.hl_mid; last.cf = m.cf_spot || 0; }
+        while (arr.length && arr[0].ts < ts - 305) arr.shift();
+    }
+
+    renderChartDock();
+    drawAllOpenCharts();
+    renderMovers(window.latestMovers);
+    updateExecPanel();
     renderPositions(d.active_brackets);
     if (d.logs?.length) {
         const box = el('terminal-logs');
@@ -715,28 +607,23 @@ function handlePayload(d) {
     }
 }
 
-async function executeOrder(sym, side) {
-    const c = sym.toLowerCase();
+async function executeOrder(side) {
     const resp = await fetch('/api/trade/bracket', {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({
-            symbol: sym, side,
-            notional_usd: parseFloat(el(`${c}-notional`).value || '100'),
-            leverage: parseInt(el(`${c}-lev`).value || '3', 10),
-            tp_pct: parseFloat(el(`${c}-tp`).value || '0.6'),
-            sl_pct: parseFloat(el(`${c}-sl`).value || '0.4'),
+            symbol: selectedSymbol, side,
+            notional_usd: parseFloat(el('exec-notional').value || '100'),
+            leverage: parseInt(el('exec-lev').value || '3', 10),
+            tp_pct: parseFloat(el('exec-tp').value || '0.6'),
+            sl_pct: parseFloat(el('exec-sl').value || '0.4'),
         })
     });
     const res = await resp.json();
     if (res.status !== 'success') alert(res.message || res.ticket?.exit_reason || 'Order rejected');
 }
 
-async function flattenOne(tid) {
-    await fetch('/api/trade/bracket/cancel', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ ticket_id: tid }) });
-}
-async function flattenAll() {
-    await fetch('/api/trade/bracket/cancel', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ all: true }) });
-}
+async function flattenOne(tid) { await fetch('/api/trade/bracket/cancel', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ ticket_id: tid }) }); }
+async function flattenAll() { await fetch('/api/trade/bracket/cancel', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ all: true }) }); }
 async function tripKillSwitch() { await fetch('/api/kill-switch/trip', { method: 'POST' }); }
 async function resetKillSwitch() { await fetch('/api/kill-switch/reset', { method: 'POST' }); }
 
@@ -748,11 +635,14 @@ function connectWS() {
 }
 
 window.onload = async () => {
+    renderChartDock();
     try {
         const r = await fetch('/api/chart/history');
         if (r.ok) {
             const h = await r.json();
-            for (const c of ['BTC', 'ETH']) if (Array.isArray(h[c])) chartState[c].history = h[c].map(p => ({ ts: p[0], hl: p[1], cf: p[2] }));
+            for (const [c, pts] of Object.entries(h)) {
+                if (Array.isArray(pts)) chartHistory[c] = pts.map(p => ({ ts: p[0], hl: p[1], cf: p[2] || 0 }));
+            }
         }
     } catch(e) {}
     connectWS();
