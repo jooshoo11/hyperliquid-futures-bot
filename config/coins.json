@@ -1,0 +1,32 @@
+{
+  "BTC": {
+    "symbol": "BTC",
+    "tick_size": 1.0,
+    "sz_decimals": 5,
+    "min_notional_usd": 10.0,
+    "default_leverage": 3,
+    "max_leverage": 10,
+    "vol_15m_dollar": 220.0,
+    "default_tp_pct": 0.60,
+    "default_sl_pct": 0.40,
+    "max_feed_age_ms": 3000.0,
+    "alpha_z_clamp": 1.5,
+    "entry_z_threshold": 0.45,
+    "hysteresis_z_band": 0.12
+  },
+  "ETH": {
+    "symbol": "ETH",
+    "tick_size": 0.1,
+    "sz_decimals": 4,
+    "min_notional_usd": 10.0,
+    "default_leverage": 3,
+    "max_leverage": 10,
+    "vol_15m_dollar": 12.0,
+    "default_tp_pct": 0.70,
+    "default_sl_pct": 0.45,
+    "max_feed_age_ms": 3000.0,
+    "alpha_z_clamp": 1.5,
+    "entry_z_threshold": 0.45,
+    "hysteresis_z_band": 0.12
+  }
+}
