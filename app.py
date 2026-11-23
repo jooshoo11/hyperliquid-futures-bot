@@ -244,15 +244,16 @@ async def ws_broadcast_loop():
 async def lifespan(app: FastAPI):
     global _shared_http_client
     _shared_http_client = httpx.AsyncClient(timeout=5.0)
-    await hl_ws.start()
+    t_hl = asyncio.create_task(hl_ws.connect_and_listen())
     await spot_feed.start()
     t1 = asyncio.create_task(futures_alpha_loop())
     t2 = asyncio.create_task(ws_broadcast_loop())
     yield
     t1.cancel()
     t2.cancel()
+    t_hl.cancel()
     await spot_feed.stop()
-    await hl_ws.stop()
+    hl_ws.stop()
     if _shared_http_client:
         await _shared_http_client.aclose()
 
