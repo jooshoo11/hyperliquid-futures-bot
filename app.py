@@ -184,9 +184,9 @@ async def futures_alpha_loop():
                     )
 
                 # Best L2 bid/ask from Hyperliquid book
-                book = hl_ws.books.get(coin)
-                best_bid = float(book["bids"][0]["px"]) if book and book.get("bids") else hl_mid
-                best_ask = float(book["asks"][0]["px"]) if book and book.get("asks") else hl_mid
+                book_pair = hl_ws.prev_books.get(coin)
+                best_bid = float(book_pair[0][0][0]) if book_pair and book_pair[0] else hl_mid
+                best_ask = float(book_pair[1][0][0]) if book_pair and book_pair[1] else hl_mid
 
                 live_matrix[coin] = {
                     "symbol": coin,
