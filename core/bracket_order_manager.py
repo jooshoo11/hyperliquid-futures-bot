@@ -12,6 +12,7 @@ Supports both LONG and SHORT perpetual positions with:
 """
 
 import logging
+import math
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -26,8 +27,10 @@ def round_to_tick(price: float, tick_size: float) -> float:
     if tick_size <= 0:
         return round(price, 2)
     ticks = round(price / tick_size)
-    # Avoid floating point representation artifacts
-    decimals = max(0, len(str(tick_size).split(".")[1]) if "." in str(tick_size) else 0)
+    if tick_size < 1.0:
+        decimals = max(0, int(math.ceil(-math.log10(tick_size))))
+    else:
+        decimals = 0
     return round(ticks * tick_size, decimals)
 
 

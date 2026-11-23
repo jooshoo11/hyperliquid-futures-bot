@@ -139,3 +139,102 @@ class FuturesSignalHysteresis:
 
     def get_state(self, symbol: str) -> str:
         return self._state.get(symbol.upper(), "FLAT")
+
+
+def classify_macro_regime(
+    btc_metrics: Optional[Dict[str, float]],
+    eth_metrics: Optional[Dict[str, float]],
+    btc_base_vol: float = 220.0,
+    eth_base_vol: float = 12.0,
+) -> Dict[str, object]:
+    """
+    Classify the overall crypto market regime using BTC & ETH as the macro thermometer.
+    Returns {regime, bias, size_mult, vol_ratio, avg_mom_z, avg_tfi}.
+    """
+    samples = [m for m in (btc_metrics, eth_metrics) if m and m.get("hl_mid", 0) > 0]
+    if not samples:
+        return {"regime": "CHOP_RANGE", "bias": "NEUTRAL", "size_mult": 0.75, "vol_ratio": 1.0, "avg_mom_z": 0.0, "avg_tfi": 0.0}
+
+    avg_mom = sum(float(m.get("momentum_z", 0.0)) for m in samples) / len(samples)
+    avg_tfi = sum(float(m.get("spot_tfi", 0.0)) for m in samples) / len(samples)
+    avg_alpha = sum(float(m.get("alpha_z", 0.0)) for m in samples) / len(samples)
+
+    vol_ratios = []
+    if btc_metrics and btc_metrics.get("eff_vol_15m", 0) > 0:
+        vol_ratios.append(float(btc_metrics["eff_vol_15m"]) / max(1e-6, btc_base_vol))
+    if eth_metrics and eth_metrics.get("eff_vol_15m", 0) > 0:
+        vol_ratios.append(float(eth_metrics["eff_vol_15m"]) / max(1e-6, eth_base_vol))
+    vol_ratio = sum(vol_ratios) / len(vol_ratios) if vol_ratios else 1.0
+
+    if vol_ratio >= 1.8:
+        return {
+            "regime": "VOL_SHOCK",
+            "bias": "LONG" if avg_alpha > 0.35 else ("SHORT" if avg_alpha < -0.35 else "NEUTRAL"),
+            "size_mult": 0.50,
+            "vol_ratio": round(vol_ratio, 2),
+            "avg_mom_z": round(avg_mom, 2),
+            "avg_tfi": round(avg_tfi, 3),
+        }
+    if (avg_mom >= 0.45 and avg_tfi >= 0.08) or avg_alpha >= 0.45:
+        return {
+            "regime": "RISK_ON_BULL",
+            "bias": "LONG",
+            "size_mult": 1.0,
+            "vol_ratio": round(vol_ratio, 2),
+            "avg_mom_z": round(avg_mom, 2),
+            "avg_tfi": round(avg_tfi, 3),
+        }
+    if (avg_mom <= -0.45 and avg_tfi <= -0.08) or avg_alpha <= -0.45:
+        return {
+            "regime": "RISK_OFF_BEAR",
+            "bias": "SHORT",
+            "size_mult": 1.0,
+            "vol_ratio": round(vol_ratio, 2),
+            "avg_mom_z": round(avg_mom, 2),
+            "avg_tfi": round(avg_tfi, 3),
+        }
+    return {
+        "regime": "CHOP_RANGE",
+        "bias": "NEUTRAL",
+        "size_mult": 0.75,
+        "vol_ratio": round(vol_ratio, 2),
+        "avg_mom_z": round(avg_mom, 2),
+        "avg_tfi": round(avg_tfi, 3),
+    }
+
+
+def compute_breakout_velocity(
+    chart_pts: List[List[float]],
+    now: float,
+    eff_vol_15m: float,
+) -> Tuple[float, float, bool]:
+    """
+    Detect massive idiosyncratic moves independent of macro regime.
+    Returns (z_30s, z_3m, is_massive_move).
+    """
+    if not chart_pts or len(chart_pts) < 4 or eff_vol_15m <= 0:
+        return 0.0, 0.0, False
+
+    cur_px = float(chart_pts[-1][1])
+    if cur_px <= 0:
+        return 0.0, 0.0, False
+
+    px_30s = None
+    px_3m = None
+    for pt in chart_pts:
+        ts, px = float(pt[0]), float(pt[1])
+        if px <= 0:
+            continue
+        if px_30s is None and ts >= (now - 35.0):
+            px_30s = px
+        if px_3m is None and ts >= (now - 185.0):
+            px_3m = px
+
+    vol_30s = max(1e-9, eff_vol_15m * math.sqrt(30.0 / 900.0))
+    vol_3m = max(1e-9, eff_vol_15m * math.sqrt(180.0 / 900.0))
+
+    z_30s = ((cur_px - px_30s) / vol_30s) if px_30s else 0.0
+    z_3m = ((cur_px - px_3m) / vol_3m) if px_3m else 0.0
+
+    is_massive = (abs(z_30s) >= 2.2) and (abs(z_3m) >= 1.5) and ((z_30s * z_3m) > 0)
+    return round(z_30s, 2), round(z_3m, 2), is_massive

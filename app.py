@@ -26,9 +26,12 @@ from starlette.routing import Route
 
 from core.alpha_engine import (
     FuturesSignalHysteresis,
+    classify_macro_regime,
+    compute_breakout_velocity,
     compute_futures_alpha_z,
     compute_microstructure_clean_vol,
 )
+from core.auto_trader import AutoFuturesTrader
 from core.bracket_order_manager import (
     FuturesBracketOrderManager,
     calculate_futures_bracket_ticket,
@@ -59,6 +62,7 @@ INITIAL_BALANCE = float(os.getenv("INITIAL_PAPER_BALANCE", "1000.0"))
 db = FuturesDatabase(db_path=os.getenv("HL_DB_PATH", "hl_bot.db"))
 executor = HyperliquidExecutor(dry_run=DRY_RUN, mainnet=HL_MAINNET)
 bracket_manager = FuturesBracketOrderManager(dry_run=DRY_RUN, executor=executor, db=db)
+auto_trader = AutoFuturesTrader(bracket_manager=bracket_manager, enabled=True, dry_run=DRY_RUN)
 kill_switch = KillSwitch(kill_file="KILL")
 
 hl_ws = HyperliquidWSFeed(coins=ACTIVE_COINS)
@@ -69,6 +73,7 @@ hysteresis = FuturesSignalHysteresis(entry_z=0.45, hysteresis_band=0.12)
 live_matrix: Dict[str, Dict[str, Any]] = {}
 universe_meta: Dict[str, Dict[str, Any]] = {}
 top_movers: List[Dict[str, Any]] = []
+macro_regime: Dict[str, Any] = {"regime": "CHOP_RANGE", "bias": "NEUTRAL", "size_mult": 0.75, "vol_ratio": 1.0}
 chart_history: Dict[str, deque] = {c: deque(maxlen=360) for c in ACTIVE_COINS}
 spot_tick_history: Dict[str, deque] = {c: deque(maxlen=60) for c in ACTIVE_COINS}
 perp_basis_ema: Dict[str, float] = {}
@@ -124,6 +129,12 @@ def assemble_state_payload() -> Dict[str, Any]:
         "dry_run": DRY_RUN,
         "hl_ws_connected": hl_ws.is_fresh("BTC", max_age=5.0),
         "kill_switch": kill_switch.get_status(),
+        "macro_regime": macro_regime,
+        "auto_trader": {
+            "enabled": auto_trader.enabled,
+            "min_vol_usd": auto_trader.min_vol_usd,
+            "max_concurrent": auto_trader.max_concurrent,
+        },
         "portfolio": stats,
         "matrix": live_matrix,
         "top_movers": top_movers,
@@ -260,11 +271,15 @@ async def futures_alpha_loop():
 
                 events = bracket_manager.on_tick(coin, mid_price=hl_mid, current_time=now)
                 for ev in events:
+                    if ev["status"] == "CLOSED_SL":
+                        auto_trader.record_stop_loss(coin, now=now)
                     _log_event(
                         f"{ev['status']}: {coin} @ {ev['exit_price']} | PnL ${ev['pnl_usd']:+.2f}",
                         coin=coin,
                         kind=ev["status"],
                     )
+
+                z_30s, z_3m_vel, is_massive_move = compute_breakout_velocity(ch_pts, now, eff_vol_15m)
 
                 book_pair = hl_ws.prev_books.get(coin)
                 best_bid = float(book_pair[0][0][0]) if book_pair and book_pair[0] else hl_mid
@@ -293,6 +308,9 @@ async def futures_alpha_loop():
                     "spot_tfi": round(spot_tfi, 3),
                     "book_imb": round(book_imb, 3),
                     "momentum_z": round(momentum_z, 3),
+                    "z_30s": z_30s,
+                    "z_3m": z_3m_vel,
+                    "is_massive_move": is_massive_move,
                     "alpha_z": round(alpha_z, 3),
                     "signal": signal,
                     "eff_vol_15m": round(eff_vol_15m, 6 if hl_mid < 1 else 2),
@@ -305,7 +323,27 @@ async def futures_alpha_loop():
                 if not last_pt or (now - last_pt[0]) >= 0.8:
                     chart_history[coin].append([round(now, 2), hl_mid, round(cf_spot, 2) if cf_spot > 0 else 0.0])
 
-            # 3. Build Top 20 Movers list
+            # 3. Update Global Macro Regime & Run Automated Long/Short Trader
+            macro_regime.update(classify_macro_regime(
+                live_matrix.get("BTC"),
+                live_matrix.get("ETH"),
+                btc_base_vol=float(COIN_CONFIGS.get("BTC", {}).get("vol_15m_dollar", 220.0)),
+                eth_base_vol=float(COIN_CONFIGS.get("ETH", {}).get("vol_15m_dollar", 12.0)),
+            ))
+            opened_auto = await auto_trader.evaluate_and_trade(
+                live_matrix=live_matrix,
+                macro_regime=macro_regime,
+                kill_switch_tripped=kill_switch.is_tripped(),
+                now=now,
+            )
+            for ot in opened_auto:
+                _log_event(
+                    f"AUTO {ot.side} {ot.filled_size} {ot.symbol} @ {ot.entry_price} ({ot.leverage}x) | TP {ot.tp_price} | SL {ot.sl_price}",
+                    coin=ot.symbol,
+                    kind="AUTO_OPEN",
+                )
+
+            # 4. Build Top 20 Movers list
             for rank, (_, chg_pct, sym, live_px, prev, vol, um) in enumerate(top20, 1):
                 m_entry = live_matrix.get(sym, {})
                 new_top_movers.append({
@@ -320,6 +358,9 @@ async def futures_alpha_loop():
                     "alpha_z": m_entry.get("alpha_z", 0.0),
                     "signal": m_entry.get("signal", "FLAT"),
                     "momentum_z": m_entry.get("momentum_z", 0.0),
+                    "z_30s": m_entry.get("z_30s", 0.0),
+                    "is_massive_move": m_entry.get("is_massive_move", False),
+                    "is_tradable": auto_trader.is_tradable(m_entry),
                 })
             top_movers[:] = new_top_movers
         except Exception as e:
@@ -471,6 +512,19 @@ async def post_kill_reset(request):
     return JSONResponse({"status": "armed"})
 
 
+async def post_auto_trade_toggle(request):
+    try:
+        body = await request.json()
+        if "enabled" in body:
+            auto_trader.enabled = bool(body["enabled"])
+        else:
+            auto_trader.enabled = not auto_trader.enabled
+        _log_event(f"Auto-Trader {'ENABLED' if auto_trader.enabled else 'PAUSED'}.", kind="SYSTEM")
+        return JSONResponse({"enabled": auto_trader.enabled})
+    except Exception as e:
+        return JSONResponse({"status": "error", "message": str(e)}, status_code=400)
+
+
 async def sse_stream(request):
     async def gen():
         last_h = ""
@@ -501,6 +555,7 @@ routes = [
     Route("/api/trade/bracket/cancel", post_trade_bracket_cancel, methods=["POST"]),
     Route("/api/kill-switch/trip", post_kill_trip, methods=["POST"]),
     Route("/api/kill-switch/reset", post_kill_reset, methods=["POST"]),
+    Route("/api/auto-trade/toggle", post_auto_trade_toggle, methods=["POST"]),
 ]
 
 app = FastAPI(

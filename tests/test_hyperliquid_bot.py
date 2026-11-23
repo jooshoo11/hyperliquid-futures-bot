@@ -5,9 +5,12 @@ from starlette.testclient import TestClient
 
 from core.alpha_engine import (
     FuturesSignalHysteresis,
+    classify_macro_regime,
+    compute_breakout_velocity,
     compute_futures_alpha_z,
     compute_microstructure_clean_vol,
 )
+from core.auto_trader import AutoFuturesTrader
 from core.bracket_order_manager import (
     FuturesBracketOrderManager,
     calculate_futures_bracket_ticket,
@@ -104,3 +107,51 @@ def test_fastapi_endpoints():
 
     r_flat = client.post("/api/trade/bracket/cancel", json={"ticket_id": tid})
     assert r_flat.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_macro_regime_and_massive_move_override(tmp_path):
+    # 1. Macro Regime classification
+    bull = classify_macro_regime(
+        {"hl_mid": 60000, "momentum_z": 0.8, "spot_tfi": 0.25, "alpha_z": 0.6, "eff_vol_15m": 220},
+        {"hl_mid": 1800, "momentum_z": 0.6, "spot_tfi": 0.20, "alpha_z": 0.5, "eff_vol_15m": 12},
+    )
+    assert bull["regime"] == "RISK_ON_BULL"
+    assert bull["bias"] == "LONG"
+
+    bear = classify_macro_regime(
+        {"hl_mid": 60000, "momentum_z": -0.7, "spot_tfi": -0.25, "alpha_z": -0.6, "eff_vol_15m": 220},
+        {"hl_mid": 1800, "momentum_z": -0.6, "spot_tfi": -0.15, "alpha_z": -0.5, "eff_vol_15m": 12},
+    )
+    assert bear["regime"] == "RISK_OFF_BEAR"
+    assert bear["bias"] == "SHORT"
+
+    shock = classify_macro_regime(
+        {"hl_mid": 60000, "momentum_z": 0.1, "spot_tfi": 0.0, "alpha_z": 0.0, "eff_vol_15m": 450},
+        {"hl_mid": 1800, "momentum_z": 0.1, "spot_tfi": 0.0, "alpha_z": 0.0, "eff_vol_15m": 25},
+    )
+    assert shock["regime"] == "VOL_SHOCK"
+    assert shock["size_mult"] == 0.5
+
+    # 2. Breakout velocity detection
+    now = 1000.0
+    pts = [[now - 180, 10.0, 0.0], [now - 90, 10.02, 0.0], [now - 30, 10.05, 0.0], [now, 10.35, 0.0]]
+    z30, z3m, is_massive = compute_breakout_velocity(pts, now=now, eff_vol_15m=0.20)
+    assert z30 >= 2.2
+    assert z3m >= 1.5
+    assert is_massive is True
+
+    # 3. AutoFuturesTrader: CHOP_RANGE blocks weak alt, allows massive-move override, filters illiquid <$5M
+    db = FuturesDatabase(db_path=str(tmp_path / "auto.db"))
+    mgr = FuturesBracketOrderManager(dry_run=True, db=db)
+    auto = AutoFuturesTrader(bracket_manager=mgr, enabled=True, min_vol_usd=5_000_000.0, dry_run=True)
+
+    chop = {"regime": "CHOP_RANGE", "bias": "NEUTRAL", "size_mult": 0.75}
+    matrix = {
+        "ILLIQ": {"symbol": "ILLIQ", "hl_mid": 1.0, "day_vol_usd": 600_000, "max_leverage": 5, "z_30s": 3.5, "is_massive_move": True, "alpha_z": 0.9, "signal": "LONG"},
+        "JUP": {"symbol": "JUP", "hl_mid": 0.25, "day_vol_usd": 12_000_000, "max_leverage": 10, "z_30s": -3.1, "is_massive_move": True, "alpha_z": -0.6, "signal": "SHORT", "tick_size": 0.00001, "sz_decimals": 0},
+    }
+    opened = await auto.evaluate_and_trade(matrix, chop, now=now)
+    assert len(opened) == 1
+    assert opened[0].symbol == "JUP"
+    assert opened[0].side == "SHORT"

@@ -206,6 +206,7 @@
     <div class="header-title">
         <h1>⚡ Hyperliquid Top-20 Movers & Multi-Chart Terminal</h1>
         <span class="badge mode" id="term-mode">DRY_RUN</span>
+        <span class="badge mode" id="term-regime">REGIME: CHOP_RANGE</span>
         <span class="badge armed" id="term-ks-badge">KILL SWITCH: ARMED</span>
         <span class="badge ws-ok" id="term-ws-badge">CONNECTING...</span>
     </div>
@@ -216,6 +217,7 @@
         <div class="stat-item"><span class="label">Win Rate</span><span class="val" id="term-winrate">0.0% (0)</span></div>
     </div>
     <div class="header-actions">
+        <button class="btn btn-success" id="btn-auto-toggle" onclick="toggleAutoTrader()">AUTO: ON</button>
         <button class="btn btn-outline" onclick="openTopMoversCharts(4)">+ Top 4 Charts</button>
         <button class="btn btn-outline" onclick="clearCharts()">Clear Charts</button>
         <button class="btn btn-danger" onclick="flattenAll()">FLATTEN ALL</button>
@@ -535,9 +537,11 @@ function renderMovers(movers) {
         const isSel = r.symbol === selectedSymbol;
         const chgCls = r.chg_24h_pct >= 0 ? 'up' : 'down';
         const sigCls = r.signal === 'LONG' ? 'up' : (r.signal === 'SHORT' ? 'down' : 'dim');
+        const moveBadge = r.is_massive_move ? ' <span class="badge armed" style="font-size:9px; padding:1px 4px;">⚡ BREAKOUT</span>' : '';
+        const tradTag = r.is_tradable ? '<span class="up" title="Tradable ($5M+ Vol)">●</span> ' : '<span class="dim" title="Low Vol (<$5M)">○</span> ';
         return `<tr class="${isSel ? 'selected-row' : ''}" onclick="selectSymbol('${r.symbol}')" style="cursor:pointer;">
             <td class="dim">${r.rank}</td>
-            <td><b>${r.symbol}</b> <span class="dim" style="font-size:9px;">${r.max_leverage}x</span></td>
+            <td>${tradTag}<b>${r.symbol}</b> <span class="dim" style="font-size:9px;">${r.max_leverage}x</span>${moveBadge}</td>
             <td>$${fmtPx(r.hl_mid)}</td>
             <td class="${chgCls}"><b>${r.chg_24h_pct >= 0 ? '+' : ''}${r.chg_24h_pct.toFixed(2)}%</b></td>
             <td class="dim">$${(r.day_vol_usd / 1e6).toFixed(1)}M</td>
@@ -575,6 +579,12 @@ function handlePayload(d) {
     window.latestMatrix = d.matrix || {};
     window.latestMovers = d.top_movers || [];
     setTxt('term-mode', d.mode || 'DRY_RUN');
+    const reg = d.macro_regime || {};
+    const regName = reg.regime || 'CHOP_RANGE';
+    const regCls = regName === 'RISK_ON_BULL' ? 'badge armed' : (regName === 'RISK_OFF_BEAR' || regName === 'VOL_SHOCK' ? 'badge tripped' : 'badge mode');
+    setTxt('term-regime', `REGIME: ${regName} (${reg.size_mult || 0.75}x)`, regCls);
+    const autoOn = d.auto_trader ? !!d.auto_trader.enabled : true;
+    setTxt('btn-auto-toggle', autoOn ? 'AUTO: ON' : 'AUTO: OFF', autoOn ? 'btn btn-success' : 'btn btn-outline');
     setTxt('term-ks-badge', d.kill_switch?.tripped ? 'KILL SWITCH: TRIPPED' : 'KILL SWITCH: ARMED', d.kill_switch?.tripped ? 'badge tripped' : 'badge armed');
     setTxt('term-ws-badge', d.hl_ws_connected ? '● LIVE HL WS (4 Hz)' : 'RECONNECTING...', d.hl_ws_connected ? 'badge ws-ok' : 'badge ws-down');
     const pf = d.portfolio || {};
@@ -626,6 +636,7 @@ async function flattenOne(tid) { await fetch('/api/trade/bracket/cancel', { meth
 async function flattenAll() { await fetch('/api/trade/bracket/cancel', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ all: true }) }); }
 async function tripKillSwitch() { await fetch('/api/kill-switch/trip', { method: 'POST' }); }
 async function resetKillSwitch() { await fetch('/api/kill-switch/reset', { method: 'POST' }); }
+async function toggleAutoTrader() { await fetch('/api/auto-trade/toggle', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({}) }); }
 
 function connectWS() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
